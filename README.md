@@ -1,0 +1,111 @@
+# Screen Commander
+
+Menüleisten-App (macOS 14+, Apple Silicon) zum Trennen und Verbinden externer Displays in macOS
+und zur DDC/CI-Steuerung (Eingang, Helligkeit, Lautstärke). Hauptzweck: Ein Monitor (ZOWIE XL2750),
+an dem auch ein PC hängt, wird beim Umschalten auf den PC in macOS getrennt, damit keine Fenster
+und keine Maus auf einem unsichtbaren Display landen. Beim Zurückschalten wird er wieder verbunden
+und das Arrangement wiederhergestellt.
+
+Funktionen:
+- Displays trennen/verbinden (SkyLight, privat), Arrangement wird gespeichert und wiederhergestellt
+- DDC: Eingang (VCP 0x60), Helligkeit (0x10), Lautstärke (0x62); Auflösung/Modus wählen
+- Profil „Zum PC“ / „Zum Mac“: Eingang umschalten und Display trennen bzw. verbinden
+- Automatik (optional): erkennt Eingangswechsel und Ausschalten am Monitor (Polling 0xD6 + 0x60) und
+  trennt/verbindet selbst
+- Globale Kurzbefehle, Protokoll, Start beim Login
+
+## Build
+
+Voraussetzungen: Xcode 16+, [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+xcodegen generate
+xcodebuild -project ScreenCommander.xcodeproj -scheme ScreenCommander -configuration Debug -derivedDataPath build build
+xcodebuild -project ScreenCommander.xcodeproj -scheme sccli -configuration Debug -derivedDataPath build build
+xcodebuild -project ScreenCommander.xcodeproj -scheme ScreenCommanderTests -configuration Debug -derivedDataPath build test
+open "build/Build/Products/Debug/Screen Commander.app"
+```
+
+Kein Sandbox (private Frameworks, IOAVService). Einstellungen liegen in der Domain
+`de.coding9.screencommander` (Schlüssel `appSettings.v1`, JSON).
+
+## sccli
+
+Kommandozeilen-Werkzeug mit demselben Core: `build/Build/Products/Debug/sccli`.
+Displays werden per ID, UUID oder Namensteil angegeben (z. B. `5`, `ZOWIE`, `DELL`).
+
+| Kommando | Zweck |
+|---|---|
+| `list` | Displays inkl. von Screen Commander getrennter |
+| `disable <display>` | in macOS trennen (Sicherheitsregeln, Arrangement wird gespeichert) |
+| `enable <display> [--no-input]` | verbinden, Eingang auf Mac-Eingang setzen, Arrangement wiederherstellen |
+| `reconnect-all [--no-input]` | alle gespeicherten getrennten Displays verbinden |
+| `modes <display>` / `set-mode <display> <mode-id>` | Modi anzeigen / setzen |
+| `toggle-test <display> [--seconds N] [--ddc-probe]` | trennen, prüfen, wieder verbinden (ohne Eingangswechsel) |
+| `ddc list` | DDC-Zuordnung (IORegistry-Proxy ↔ Display) |
+| `ddc get <display> <vcp>` / `ddc set <display> <vcp> <wert>` | VCP lesen / schreiben, z. B. `ddc get ZOWIE 0x60` |
+| `watch <display> [intervall]` | 0x60 pollen und Änderungen ausgeben |
+
+## Sicherheitsregeln
+
+- Das letzte aktive Display wird nie getrennt.
+- Ein Display wird nur getrennt (und ein fremder Eingang nur gesetzt), wenn mindestens ein anderes
+  verbundenes Display den Mac tatsächlich zeigt (DDC-Eingang = Mac-Eingang; unbekannt zählt als sichtbar).
+- Getrennte Displays werden mit UUID, letzter ID und Arrangement gespeichert. Beim App-Start und beim
+  Beenden werden sie standardmäßig wieder verbunden (abschaltbar unter Einstellungen > Allgemein).
+- Bleibt kein verbundenes Display übrig (z. B. DELL abgezogen), verbindet die App alle gespeicherten Displays.
+- Die Automatik pausiert während Display-Ruhezustand (und 10 s nach dem Aufwachen), nach manuellen
+  Aktionen (10 s) und nach Fehlern (10 s). Manuell getrennte Displays verbindet sie nicht automatisch.
+
+## Notfall
+
+Wenn kein Bild mehr auf dem Mac ankommt:
+
+1. Kurzbefehl **⌃⌥⌘R** („Alle verbinden“) – verbindet alle getrennten Displays und schaltet sie auf den Mac-Eingang.
+2. Per SSH/Terminal: `sccli enable 5` (ZOWIE) oder `sccli reconnect-all`.
+3. Am ZOWIE per OSD-Menü den Eingang auf DisplayPort stellen. Läuft die Automatik, verbindet sie den
+   Monitor beim ersten Lesen des Wechsels selbst.
+4. App beenden (verbindet beim Beenden alle Displays) oder neu starten (verbindet beim Start).
+5. Letzter Ausweg: Monitorkabel ab- und wieder anstecken oder Mac neu starten. Die Trennung wird
+   mit `permanently` konfiguriert; falls sie einen Neustart überdauert, danach `sccli reconnect-all`.
+
+## Automatik
+
+Pro Tick (Standard 1 s) liest der Watcher Power-Modus (VCP 0xD6) und Eingang (0x60) des überwachten Displays.
+
+| Situation | Reaktion |
+|---|---|
+| verbunden, 3× fremder Eingang | trennen |
+| verbunden, 3× Power ≠ 1 (Power-Knopf) | trennen |
+| getrennt, Eingang wechselt von fremd auf Mac-Eingang | sofort verbinden (eine Lesung, keine Wartezeit) |
+| getrennt nach Ausschalten, wieder an und auf Mac-Eingang | sofort verbinden |
+| getrennt, Mac-Eingang ohne vorherigen Wechsel | nach 3 Lesungen und frühestens 8 s nach dem eigenen Trennen verbinden |
+| Lesefehler (Checksumme, leere Antwort) | ignoriert, zählen weder für noch gegen eine Aktion |
+
+Jeder Tick wird ins macOS-Log geschrieben:
+
+```sh
+log show --last 10m --info --predicate 'subsystem == "de.coding9.screencommander"' --style compact
+```
+
+## BenQ ZOWIE XL2750: Eigenheiten
+
+- Eingangswerte (VCP 0x60): DisplayPort = `0x0F` (Mac), DVI = `0x03`, HDMI 1 = `0x11` (PC), HDMI 2 = `0x12`.
+- Der Monitor meldet `max = 0x11`, obwohl `0x12` gültig ist. Für 0x60 wird `max` daher nie als Grenze genutzt.
+- **Auto-Eingangssuche:** Fehlt das DP-Signal (Display in macOS getrennt oder Mac im Ruhezustand), wechselt
+  der Monitor nach ca. 5 s von selbst auf einen anderen Eingang (meist HDMI 1) und bleibt dort, auch wenn
+  das Signal zurückkommt. Beim Verbinden setzt die App den Eingang deshalb explizit auf `0x0F` und
+  prüft ihn nach (bis zu 3 Wiederholungen).
+- DDC antwortet auch bei fremdem Eingang und während das Display in macOS getrennt ist. Lesezugriffe
+  dauern ca. 90–200 ms.
+- Während eines Eingangswechsels kommen 1–2 Fehler „invalid reply: bad checksum“. Sie werden ignoriert
+  und nicht als Eingangswechsel gewertet (Entprellung: 3 gleiche Lesungen).
+- **Power-Modus (VCP 0xD6):** `1` = an, `5` = per Power-Knopf aus. `5` meldet er aber auch, wenn er auf
+  DisplayPort ohne Signal steht (Display in macOS getrennt). Der Eingang 0x60 zeigt im ausgeschalteten
+  Zustand weiter den letzten Eingang. Unterscheidung daher über den Wechsel: Power-Knopf lässt den Eingang
+  gleich, Umschalten am Monitor ändert ihn von fremd auf `0x0F`.
+- Nach dem Einschalten wählt der Monitor ohne DP-Signal HDMI 1, solange dort ein Signal anliegt.
+- **DDC-Proxy wird neu angelegt:** Nach Aus-/Einschalten erzeugt macOS den `DCPAVServiceProxy` mit neuer
+  Registry-ID; alte Handles liefern `I2C write failed (0x10000003)` (MACH_SEND_INVALID_DEST). Der DDC-Service
+  verwirft dann den Handle, scannt die IORegistry neu (höchstens alle 2 s pro Display) und wiederholt einmal.
+- BetterDisplay parallel kann DDC und Display-Konfiguration stören; die App warnt, wenn es läuft.

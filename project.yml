@@ -1,0 +1,93 @@
+name: ScreenCommander
+options:
+  bundleIdPrefix: de.coding9.screencommander
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+packages:
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 2.4.0
+targets:
+  ScreenCommanderCore:
+    type: framework.static
+    platform: macOS
+    sources:
+      - path: ScreenCommander/Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.coding9.screencommander.core
+        GENERATE_INFOPLIST_FILE: YES
+        DEFINES_MODULE: YES
+        SKIP_INSTALL: YES
+  ScreenCommander:
+    type: application
+    platform: macOS
+    sources:
+      - path: ScreenCommander/App
+      - path: ScreenCommander/UI
+    dependencies:
+      - target: ScreenCommanderCore
+      - package: KeyboardShortcuts
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.coding9.screencommander
+        PRODUCT_NAME: Screen Commander
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: NO
+        INFOPLIST_KEY_CFBundleDisplayName: Screen Commander
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        ENABLE_APP_SANDBOX: NO
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  sccli:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Tools/sccli
+    dependencies:
+      - target: ScreenCommanderCore
+    settings:
+      base:
+        PRODUCT_NAME: sccli
+        PRODUCT_BUNDLE_IDENTIFIER: de.coding9.screencommander.sccli
+  ScreenCommanderTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/ScreenCommanderTests
+    dependencies:
+      - target: ScreenCommanderCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.coding9.screencommander.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ScreenCommander:
+    build:
+      targets:
+        ScreenCommander: all
+        sccli: all
+    test:
+      targets:
+        - ScreenCommanderTests
+  sccli:
+    build:
+      targets:
+        sccli: all
+  ScreenCommanderTests:
+    build:
+      targets:
+        ScreenCommanderTests: [test]
+    test:
+      targets:
+        - ScreenCommanderTests
