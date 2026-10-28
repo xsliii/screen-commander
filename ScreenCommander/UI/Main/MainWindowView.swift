@@ -46,6 +46,10 @@ struct MainWindowView: View {
                 } label: {
                     Label("Alle verbinden", systemImage: "link")
                 }
+                SettingsLink {
+                    Label("Einstellungen", systemImage: "gearshape")
+                }
+                .help("Einstellungen")
             }
         }
         .frame(minWidth: 720, minHeight: 460)
