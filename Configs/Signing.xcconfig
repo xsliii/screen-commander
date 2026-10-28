@@ -1,0 +1,7 @@
+// Code signing identity. Default: ad-hoc ("-"), works without any certificate.
+// Ad-hoc signatures change with every build, so macOS (TCC) forgets the Accessibility
+// permission after each rebuild. scripts/create-signing-identity.sh creates a stable
+// self-signed identity and writes Signing.local.xcconfig (gitignored) to use it.
+SC_CODE_SIGN_IDENTITY = -
+
+#include? "Signing.local.xcconfig"

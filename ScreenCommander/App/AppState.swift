@@ -60,6 +60,13 @@ final class AppState {
     /// B2: profile IDs currently running.
     private(set) var runningProfiles: Set<UUID> = []
 
+    // Window restore
+    /// Accessibility permission; re-checked on app activation and before capture/restore.
+    private(set) var accessibilityTrusted = AccessibilityPermission.isTrusted
+    /// Saved windows per display UUID (disconnected displays only).
+    private(set) var savedWindowCounts: [String: Int] = [:]
+    var windowRestoreEnabled: Bool { settings.restoreWindows }
+
     // MARK: Services
 
     let settingsStore: SettingsStoring
@@ -88,6 +95,11 @@ final class AppState {
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     static let wakeGrace: TimeInterval = 10
     @ObservationIgnored private var notificationTokens: [(NotificationCenter, NSObjectProtocol)] = []
+    @ObservationIgnored private let windowManager = WindowLayoutManager()
+    @ObservationIgnored private var windowLayouts = WindowLayoutStore()
+    @ObservationIgnored private var windowRestoreTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored private var accessibilityWarned = false
+    @ObservationIgnored private var accessibilityPoll: Task<Void, Never>?
 
     private struct WatcherKey: Equatable { let config: WatcherConfig; let uuid: String; let macInput: UInt16 }
 
@@ -130,6 +142,7 @@ final class AppState {
         if settings.reconnectAllOnQuit, !settingsStore.load().disconnectedDisplays.isEmpty {
             await reconnectAll()
         }
+        for entry in windowRestoreTasks.values { await entry.task.value }
     }
 
     // MARK: Queries
@@ -171,6 +184,7 @@ final class AppState {
         let list = await controller.displays()
         displays = list
         settings = settingsStore.load()
+        updateSavedWindowCounts()
         let controller = controller
         let enabled = list.filter(\.isEnabled).map { ($0.uuid, $0.id) }
         modes = await Task.detached {
@@ -221,9 +235,17 @@ final class AppState {
         let name = display(uuid: uuid)?.name ?? uuid
         guard begin(uuid) else { return false }
         defer { end(uuid) }
+        cancelWindowRestore(uuid)
+        let windows = await captureWindows(uuid)
         do {
             try await controller.disconnect(uuid: uuid, origin: origin)
             appendLog("\(name) getrennt")
+            if let windows {
+                storeWindows(windows, name: name)
+            } else {
+                windowLayouts.discard(uuid)  // never restore an older snapshot
+                updateSavedWindowCounts()
+            }
             await refresh()
             return true
         } catch {
@@ -238,10 +260,12 @@ final class AppState {
         let name = display(uuid: uuid)?.name ?? uuid
         guard begin(uuid) else { return false }
         defer { end(uuid) }
+        let persistedWindows = settingsStore.load().disconnectedDisplays[uuid]?.windowLayout
         do {
             let report = try await controller.connect(uuid: uuid, switchToMacInput: switchToMacInput)
             logConnect(name: name, report)
             await refresh()
+            scheduleWindowRestore(uuid, persisted: persistedWindows)
             await refreshDDC(uuid: uuid)
             return true
         } catch {
@@ -263,12 +287,16 @@ final class AppState {
     @discardableResult
     func reconnectAll(switchToMacInput: Bool = true) async -> Bool {
         noteManualAction(nil)  // B2
+        let records = settingsStore.load().disconnectedDisplays
         let results = await controller.reconnectAll(switchToMacInput: switchToMacInput)
         var ok = true
+        var connected: [String] = []
         for (uuid, result) in results {
             let name = display(uuid: uuid)?.name ?? uuid
             switch result {
-            case .success(let report): logConnect(name: name, report)
+            case .success(let report):
+                logConnect(name: name, report)
+                connected.append(uuid)
             case .failure(let error):
                 ok = false
                 fail("\(name) konnte nicht verbunden werden: \(error)")
@@ -276,6 +304,7 @@ final class AppState {
         }
         if results.isEmpty { appendLog("Keine getrennten Displays") }
         await refresh()
+        for uuid in connected { scheduleWindowRestore(uuid, persisted: records[uuid]?.windowLayout) }
         return ok
     }
 
@@ -342,6 +371,113 @@ final class AppState {
     func updateSettings(_ body: (inout AppSettings) -> Void) {
         settings = settingsStore.update(body)
         automationSettingsChanged()  // B2
+    }
+
+    // MARK: Window restore
+
+    func setWindowRestore(enabled: Bool) {
+        updateSettings { $0.restoreWindows = enabled }
+        appendLog(enabled ? "Fensterpositionen werden wiederhergestellt" : "Fensterpositionen werden nicht wiederhergestellt")
+        if enabled { _ = checkAccessibility() }
+    }
+
+    /// Shows the system prompt and polls (max. 60 s) until the permission is granted.
+    func requestAccessibility() {
+        accessibilityTrusted = AccessibilityPermission.request()
+        accessibilityPoll?.cancel()
+        guard !accessibilityTrusted else { return }
+        accessibilityPoll = Task { [weak self] in
+            for _ in 0..<60 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                if self.refreshAccessibility() { return }
+            }
+        }
+    }
+
+    @discardableResult
+    private func refreshAccessibility() -> Bool {
+        let trusted = AccessibilityPermission.isTrusted
+        if trusted != accessibilityTrusted {
+            accessibilityTrusted = trusted
+            if trusted { appendLog("Bedienungshilfen-Berechtigung erteilt") }
+        }
+        if trusted { accessibilityWarned = false }
+        return trusted
+    }
+
+    /// Re-checks the permission; logs one warning while it is missing.
+    private func checkAccessibility() -> Bool {
+        guard !refreshAccessibility() else { return true }
+        if !accessibilityWarned {
+            accessibilityWarned = true
+            appendLog("Fensterpositionen: Bedienungshilfen-Berechtigung fehlt (Systemeinstellungen > Datenschutz & Sicherheit > Bedienungshilfen)",
+                      level: .warning)
+        }
+        return false
+    }
+
+    /// Windows on the display right before a disconnect; nil if disabled, not permitted or nothing to save.
+    private func captureWindows(_ uuid: String) async -> WindowLayoutSnapshot? {
+        guard settings.restoreWindows, checkAccessibility() else { return nil }
+        let enabled = await controller.displays().filter(\.isEnabled)
+        guard let target = enabled.first(where: { $0.uuid == uuid }) else { return nil }
+        let manager = windowManager
+        let all = enabled.map(\.bounds)
+        let snapshot = await Task.detached {
+            manager.capture(displayUUID: uuid, bounds: target.bounds, allBounds: all)
+        }.value
+        return snapshot.windows.isEmpty ? nil : snapshot
+    }
+
+    /// In memory for this session, persisted in the disconnect record for a relaunch.
+    private func storeWindows(_ snapshot: WindowLayoutSnapshot, name: String) {
+        windowLayouts.save(snapshot)
+        settingsStore.update { $0.disconnectedDisplays[snapshot.displayUUID]?.windowLayout = snapshot }
+        appendLog("\(name): \(snapshot.windows.count) Fenster gesichert")
+        updateSavedWindowCounts()
+    }
+
+    /// Consumes the display's snapshot and moves its windows back (background task, logged when done).
+    private func scheduleWindowRestore(_ uuid: String, persisted: WindowLayoutSnapshot?) {
+        let snapshot = windowLayouts.take(uuid, persisted: persisted)
+        updateSavedWindowCounts()
+        guard let snapshot, settings.restoreWindows, let target = display(uuid: uuid), target.isEnabled,
+              checkAccessibility() else { return }
+        cancelWindowRestore(uuid)
+        let manager = windowManager
+        let token = UUID()
+        let task = Task { [weak self] in
+            let report = await manager.restore(snapshot, targetBounds: target.bounds)
+            guard let self else { return }
+            if self.windowRestoreTasks[uuid]?.token == token { self.windowRestoreTasks[uuid] = nil }
+            guard !Task.isCancelled else { return }
+            self.logWindowRestore(name: target.name, report)
+        }
+        windowRestoreTasks[uuid] = (token, task)
+    }
+
+    private func cancelWindowRestore(_ uuid: String) {
+        windowRestoreTasks.removeValue(forKey: uuid)?.task.cancel()
+    }
+
+    private func logWindowRestore(name: String, _ report: WindowRestoreReport) {
+        var message = "\(name): Fenster wiederhergestellt: \(report.moved) von \(report.total)"
+        var details: [String] = []
+        if report.missing > 0 { details.append("\(report.missing) nicht gefunden") }
+        if report.failed > 0 { details.append("\(report.failed) nicht verschiebbar") }
+        if !details.isEmpty { message += " (\(details.joined(separator: ", ")))" }
+        appendLog(message, level: report.failed > 0 ? .warning : .info)
+    }
+
+    /// In-memory snapshot, else the persisted one, for every display this app disconnected.
+    private func updateSavedWindowCounts() {
+        let memory = windowLayouts.counts
+        var counts: [String: Int] = [:]
+        for (uuid, record) in settings.disconnectedDisplays {
+            if let n = memory[uuid] ?? record.windowLayout?.windows.count, n > 0 { counts[uuid] = n }
+        }
+        if counts != savedWindowCounts { savedWindowCounts = counts }
     }
 
     // MARK: Log
@@ -733,6 +869,11 @@ final class AppState {
             notificationTokens.append((workspace, token))
         }
         let center = NotificationCenter.default
+        let active = center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                        queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.refreshAccessibility() }
+        }
+        notificationTokens.append((center, active))
         let token = center.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                        queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.terminationFallback() }

@@ -13,6 +13,13 @@ struct MenuBarContentView: View {
             runningProfiles: appState.runningProfiles,
             watcherDetail: appState.watcherPhaseText,
             betterDisplayRunning: appState.betterDisplayRunning,
+            savedWindowCounts: appState.savedWindowCounts,
+            accessibilityMissing: appState.windowRestoreEnabled && !appState.accessibilityTrusted,
+            onOpenAccessibility: {
+                // Starts polling so the banner disappears once granted, even without app activation.
+                appState.requestAccessibility()
+                AccessibilitySettings.open()
+            },
             actionsFor: { appState.actions(for: $0) },
             onProfile: { id in Task { await appState.runProfile(id: id, direction: .toDevice) } },
             onProfileBack: { id in Task { await appState.runProfile(id: id, direction: .toMac) } },
@@ -40,6 +47,9 @@ struct MenuBarLayout: View {
     var runningProfiles: Set<UUID> = []
     var watcherDetail: String?
     var betterDisplayRunning = false
+    var savedWindowCounts: [String: Int] = [:]
+    var accessibilityMissing = false
+    var onOpenAccessibility: () -> Void = {}
     let actionsFor: (String) -> DisplayActions
     let onProfile: (UUID) -> Void
     let onProfileBack: (UUID) -> Void
@@ -57,11 +67,15 @@ struct MenuBarLayout: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
+            if accessibilityMissing {
+                AccessibilityMissingBanner(onOpenSettings: onOpenAccessibility)
+            }
             profileButtons
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(snapshots) { snap in
-                        DisplayCardView(snapshot: snap, actions: actionsFor(snap.id))
+                        DisplayCardView(snapshot: snap, actions: actionsFor(snap.id),
+                                        savedWindowCount: savedWindowCounts[snap.id] ?? 0)
                     }
                     if snapshots.isEmpty {
                         Text("Keine Displays gefunden").foregroundStyle(.secondary).padding()
@@ -214,6 +228,8 @@ struct AutomationBadge: View {
         profiles: [],
         automationState: .failed("DDC nicht erreichbar"),
         betterDisplayRunning: true,
+        savedWindowCounts: [PreviewData.zowie.uuid: 7],
+        accessibilityMissing: true,
         actionsFor: { _ in .noop },
         onProfile: { _ in }, onProfileBack: { _ in }, onAutomation: { _ in },
         onReconnectAll: {}, onOpenWindow: {}, onRefresh: {}

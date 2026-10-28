@@ -4,3 +4,4 @@ DerivedData/
 .DS_Store
 xcuserdata/
 *.xcuserstate
+Configs/Signing.local.xcconfig

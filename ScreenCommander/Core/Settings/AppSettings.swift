@@ -22,6 +22,8 @@ public struct DisconnectedDisplayRecord: Codable, Sendable, Equatable {
     public var disconnectedAt: Date
     /// nil for records written before this field existed (treated as automatic).
     public var origin: DisconnectOrigin?
+    /// Windows that were on the display before the disconnect (for restore after an app relaunch).
+    public var windowLayout: WindowLayoutSnapshot?
 
     public init(uuid: String, lastDisplayID: UInt32, name: String, vendor: UInt32 = 0, model: UInt32 = 0,
                 serial: UInt32 = 0, bounds: CGRect = .zero, arrangement: DisplayArrangementSnapshot,
@@ -148,6 +150,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var displayPreferences: [String: DisplayPreferences]
     public var reconnectAllOnLaunch: Bool
     public var reconnectAllOnQuit: Bool
+    /// Save windows before a disconnect and move them back after the connect (needs Accessibility).
+    public var restoreWindows: Bool
 
     public init(
         disconnectedDisplays: [String: DisconnectedDisplayRecord] = [:],
@@ -155,7 +159,8 @@ public struct AppSettings: Codable, Sendable, Equatable {
         watcher: WatcherConfig = WatcherConfig(),
         displayPreferences: [String: DisplayPreferences] = AppSettings.defaultDisplayPreferences,
         reconnectAllOnLaunch: Bool = true,
-        reconnectAllOnQuit: Bool = true
+        reconnectAllOnQuit: Bool = true,
+        restoreWindows: Bool = true
     ) {
         self.disconnectedDisplays = disconnectedDisplays
         self.profiles = profiles
@@ -163,6 +168,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.displayPreferences = displayPreferences
         self.reconnectAllOnLaunch = reconnectAllOnLaunch
         self.reconnectAllOnQuit = reconnectAllOnQuit
+        self.restoreWindows = restoreWindows
     }
 
     public static let defaultDisplayPreferences: [String: DisplayPreferences] = [
@@ -190,6 +196,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
                                                    forKey: .displayPreferences) ?? d.displayPreferences
         reconnectAllOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .reconnectAllOnLaunch) ?? d.reconnectAllOnLaunch
         reconnectAllOnQuit = try c.decodeIfPresent(Bool.self, forKey: .reconnectAllOnQuit) ?? d.reconnectAllOnQuit
+        restoreWindows = try c.decodeIfPresent(Bool.self, forKey: .restoreWindows) ?? d.restoreWindows
     }
 }
 

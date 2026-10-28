@@ -15,7 +15,7 @@ struct SettingsView: View {
             ShortcutsSettingsTab()
                 .tabItem { Label("Kurzbefehle", systemImage: "keyboard") }
         }
-        .frame(width: 520, height: 440)
+        .frame(width: 520, height: 520)
     }
 }
 
@@ -64,6 +64,27 @@ struct GeneralSettingsTab: View {
                 Text("Verbindet Displays, die diese App getrennt hat, und stellt den Mac-Eingang wieder ein.")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Jetzt alle verbinden") { Task { await appState.reconnectAll() } }
+            }
+            Section("Fenster") {
+                Toggle("Fensterpositionen wiederherstellen", isOn: Binding(
+                    get: { appState.windowRestoreEnabled },
+                    set: { appState.setWindowRestore(enabled: $0) }
+                ))
+                LabeledContent("Bedienungshilfen") {
+                    if appState.accessibilityTrusted {
+                        Label("Erlaubt", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else {
+                        Label("Nicht erlaubt", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                }
+                if !appState.accessibilityTrusted {
+                    HStack {
+                        Button("Berechtigung anfordern") { appState.requestAccessibility() }
+                        Button("Systemeinstellungen öffnen") { AccessibilitySettings.open() }
+                    }
+                }
+                Text("Sichert vor dem Trennen die Fenster auf dem Display und verschiebt sie nach dem Verbinden zurück. Benötigt die Bedienungshilfen-Berechtigung.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

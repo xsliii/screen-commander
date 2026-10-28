@@ -12,6 +12,7 @@ Funktionen:
 - Profil „Zum PC“ / „Zum Mac“: Eingang umschalten und Display trennen bzw. verbinden
 - Automatik (optional): erkennt Eingangswechsel und Ausschalten am Monitor (Polling 0xD6 + 0x60) und
   trennt/verbindet selbst
+- Fensterpositionen: Fenster des getrennten Displays werden gesichert und nach dem Verbinden zurückverschoben
 - Globale Kurzbefehle, Protokoll, Start beim Login
 
 ## Build
@@ -25,6 +26,9 @@ xcodebuild -project ScreenCommander.xcodeproj -scheme sccli -configuration Debug
 xcodebuild -project ScreenCommander.xcodeproj -scheme ScreenCommanderTests -configuration Debug -derivedDataPath build test
 open "build/Build/Products/Debug/Screen Commander.app"
 ```
+
+Ohne weitere Einrichtung wird ad-hoc signiert (`CODE_SIGN_IDENTITY = -`). Für die Fensterwiederherstellung
+siehe [Signatur und Bedienungshilfen](#signatur-und-bedienungshilfen).
 
 Kein Sandbox (private Frameworks, IOAVService). Einstellungen liegen in der Domain
 `de.coding9.screencommander` (Schlüssel `appSettings.v1`, JSON).
@@ -45,6 +49,52 @@ Displays werden per ID, UUID oder Namensteil angegeben (z. B. `5`, `ZOWIE`, `DEL
 | `ddc list` | DDC-Zuordnung (IORegistry-Proxy ↔ Display) |
 | `ddc get <display> <vcp>` / `ddc set <display> <vcp> <wert>` | VCP lesen / schreiben, z. B. `ddc get ZOWIE 0x60` |
 | `watch <display> [intervall]` | 0x60 pollen und Änderungen ausgeben |
+
+## Fensterwiederherstellung
+
+Beim Trennen schiebt macOS alle Fenster des Displays auf die verbleibenden Displays und holt sie
+nach dem Verbinden nicht zuverlässig zurück. Die App übernimmt das:
+
+- Vor jedem Trennen (manuell, Profil „Zum PC“, Automatik bei Eingangswechsel oder Ausschalten) werden
+  Position und Größe aller Fenster gesichert, die überwiegend auf dem betroffenen Display liegen
+  (minimierte und Vollbild-Fenster ausgenommen).
+- Nach erfolgreichem Verbinden und Wiederherstellen des Arrangements (manuell, „Zum Mac“, „Alle verbinden“,
+  Automatik) werden sie zurückverschoben. Ergebnis im Protokoll, z. B. „Fenster wiederhergestellt: 7 von 8“.
+- Zuordnung über die Fenster-ID, sonst über App + Fenstertitel bzw. Reihenfolge. Die Sicherung wird zusätzlich
+  beim getrennten Display gespeichert und übersteht einen App-Neustart (dann ohne Fenster-ID).
+- Die Menüleiste zeigt bei getrennten Displays „N Fenster gesichert“.
+- Abschaltbar unter Einstellungen > Allgemein > „Fensterpositionen wiederherstellen“.
+
+Voraussetzung ist die Bedienungshilfen-Berechtigung (Systemeinstellungen > Datenschutz & Sicherheit >
+Bedienungshilfen). Fehlt sie, tut die Funktion nichts; die Menüleiste zeigt einen Hinweis, und unter
+Einstellungen > Allgemein lässt sie sich anfordern.
+
+## Signatur und Bedienungshilfen
+
+macOS bindet die Bedienungshilfen-Berechtigung an die Code-Signatur. Eine ad-hoc-Signatur ändert sich bei
+jedem Build, die Berechtigung geht dann nach jedem Rebuild verloren. Abhilfe ist eine eigene, selbstsignierte
+Signatur-Identität (einmalig):
+
+1. `scripts/create-signing-identity.sh` im Terminal ausführen. Es erzeugt die Identität
+   „Screen Commander Local“ (Schlüssel + Zertifikat mit Verwendungszweck Code-Signierung), importiert sie in
+   den Anmelde-Schlüsselbund, markiert sie als vertrauenswürdig für Code-Signierung (Passwort-Abfrage) und
+   legt `Configs/Signing.local.xcconfig` an. Optional fragt es das Schlüsselbund-Passwort ab, damit
+   `codesign` ohne Rückfrage signieren darf; sonst beim ersten Build „Immer erlauben“ wählen.
+2. Prüfen: `security find-identity -v -p codesigning` listet „Screen Commander Local“.
+3. Neu bauen (`xcodegen generate` und `xcodebuild …` wie oben).
+4. App starten und die Berechtigung erteilen (Einstellungen > Allgemein > „Berechtigung anfordern“ bzw.
+   „Systemeinstellungen öffnen“). Einen alten Eintrag „Screen Commander“ aus der ad-hoc-Zeit vorher mit „–“
+   entfernen.
+
+Danach bleibt die Berechtigung über Rebuilds erhalten. Gesteuert wird das über `Configs/Signing.xcconfig`
+(Standard `SC_CODE_SIGN_IDENTITY = -`), das optional die gitignorierte `Configs/Signing.local.xcconfig`
+einbindet:
+
+```
+SC_CODE_SIGN_IDENTITY = Screen Commander Local
+```
+
+Ohne diese Datei wird weiterhin ad-hoc signiert; der Build funktioniert auch ohne Identität.
 
 ## Sicherheitsregeln
 

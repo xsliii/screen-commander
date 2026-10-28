@@ -5,6 +5,7 @@ import ScreenCommanderCore
 struct DisplayCardView: View {
     let snapshot: DisplaySnapshot
     let actions: DisplayActions
+    var savedWindowCount = 0
 
     @State private var brightness: Double = 0
     @State private var volume: Double = 0
@@ -33,6 +34,12 @@ struct DisplayCardView: View {
                 Text(disconnectedHint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if savedWindowCount > 0 {
+                    Label(WindowCountText.saved(savedWindowCount), systemImage: "macwindow.on.rectangle")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .help("Werden nach dem Verbinden zurück auf dieses Display verschoben")
+                }
             }
         }
         .padding(12)
@@ -244,7 +251,7 @@ struct DisplayCardView: View {
     VStack(spacing: 10) {
         DisplayCardView(snapshot: PreviewData.zowieSnapshot, actions: .noop)
         DisplayCardView(snapshot: PreviewData.dellSnapshot, actions: .noop)
-        DisplayCardView(snapshot: PreviewData.zowieOffSnapshot, actions: .noop)
+        DisplayCardView(snapshot: PreviewData.zowieOffSnapshot, actions: .noop, savedWindowCount: 7)
     }
     .padding()
     .frame(width: 360)
