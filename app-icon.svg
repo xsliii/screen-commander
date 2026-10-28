@@ -1,0 +1,218 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="1024"
+  height="1024"
+  viewBox="0 0 1024 1024"
+  role="img"
+  aria-labelledby="scTitle scDesc"
+  aria-describedby="scDesc"
+  fill="none"
+>
+  <title id="scTitle">ScreenCommander Icon – Variante A</title>
+  <desc id="scDesc">Ein App-Icon mit zwei überlappenden Monitoren, Fokusrahmen und Cursor für ScreenCommander.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="140" y1="120" x2="900" y2="920" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#29415F"/>
+      <stop offset="0.52" stop-color="#15283F"/>
+      <stop offset="1" stop-color="#09111D"/>
+    </linearGradient>
+
+    <linearGradient id="rearShell" x1="170" y1="180" x2="650" y2="690" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#506B87"/>
+      <stop offset="1" stop-color="#1A2E47"/>
+    </linearGradient>
+
+    <linearGradient id="frontShell" x1="300" y1="260" x2="850" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#36537A"/>
+      <stop offset="1" stop-color="#0C1A2C"/>
+    </linearGradient>
+
+    <linearGradient id="accent" x1="360" y1="330" x2="770" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#A9FFFF"/>
+      <stop offset="0.45" stop-color="#52E4E6"/>
+      <stop offset="1" stop-color="#0AA5B7"/>
+    </linearGradient>
+
+    <filter id="shadow" x="90" y="120" width="860" height="800" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000814" flood-opacity="0.42"/>
+    </filter>
+
+    <filter id="glow" x="330" y="300" width="470" height="360" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+
+  <path
+    d="M0 740C180 815 352 855 512 855C672 855 844 815 1024 740V1024H0V740Z"
+    fill="#07101B"
+    fill-opacity="0.38"
+  />
+
+  <g filter="url(#shadow)">
+    <!-- Rear monitor -->
+    <rect
+      x="154"
+      y="174"
+      width="506"
+      height="398"
+      rx="42"
+      fill="url(#rearShell)"
+      stroke="#7793B1"
+      stroke-opacity="0.42"
+      stroke-width="6"
+    />
+    <rect
+      x="184"
+      y="204"
+      width="446"
+      height="338"
+      rx="24"
+      fill="#0A1626"
+      stroke="#B7C9DB"
+      stroke-opacity="0.14"
+      stroke-width="3"
+    />
+    <line
+      x1="228"
+      y1="490"
+      x2="586"
+      y2="490"
+      stroke="#6C86A5"
+      stroke-opacity="0.28"
+      stroke-width="7"
+      stroke-linecap="round"
+    />
+    <line
+      x1="407"
+      y1="575"
+      x2="407"
+      y2="652"
+      stroke="#758EAA"
+      stroke-opacity="0.78"
+      stroke-width="22"
+      stroke-linecap="round"
+    />
+    <line
+      x1="316"
+      y1="670"
+      x2="498"
+      y2="670"
+      stroke="#758EAA"
+      stroke-opacity="0.78"
+      stroke-width="22"
+      stroke-linecap="round"
+    />
+
+    <!-- Front monitor -->
+    <rect
+      x="292"
+      y="262"
+      width="548"
+      height="438"
+      rx="48"
+      fill="url(#frontShell)"
+      stroke="#9AB3CF"
+      stroke-opacity="0.5"
+      stroke-width="7"
+    />
+    <rect
+      x="326"
+      y="296"
+      width="480"
+      height="370"
+      rx="28"
+      fill="#071320"
+      stroke="#D4E8F4"
+      stroke-opacity="0.14"
+      stroke-width="3"
+    />
+    <line
+      x1="372"
+      y1="614"
+      x2="760"
+      y2="614"
+      stroke="#6B87A6"
+      stroke-opacity="0.26"
+      stroke-width="7"
+      stroke-linecap="round"
+    />
+    <line
+      x1="566"
+      y1="702"
+      x2="566"
+      y2="780"
+      stroke="#90ABC6"
+      stroke-opacity="0.86"
+      stroke-width="24"
+      stroke-linecap="round"
+    />
+    <line
+      x1="468"
+      y1="802"
+      x2="664"
+      y2="802"
+      stroke="#90ABC6"
+      stroke-opacity="0.86"
+      stroke-width="24"
+      stroke-linecap="round"
+    />
+
+    <!-- Focus glow -->
+    <rect
+      x="358"
+      y="330"
+      width="416"
+      height="302"
+      rx="18"
+      stroke="#46E5E7"
+      stroke-opacity="0.34"
+      stroke-width="18"
+      filter="url(#glow)"
+    />
+
+    <!-- Focus corners -->
+    <path
+      d="M396 354H370C363.373 354 358 359.373 358 366V392"
+      stroke="url(#accent)"
+      stroke-width="13"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M736 354H762C768.627 354 774 359.373 774 366V392"
+      stroke="url(#accent)"
+      stroke-width="13"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M358 570V596C358 602.627 363.373 608 370 608H396"
+      stroke="url(#accent)"
+      stroke-width="13"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M774 570V596C774 602.627 768.627 608 762 608H736"
+      stroke="url(#accent)"
+      stroke-width="13"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+
+    <!-- Command cursor -->
+    <path
+      d="M537 414L601 542L626 500L674 526L686 504L639 478L678 451L537 414Z"
+      fill="#F0FFFF"
+      stroke="#42DCE1"
+      stroke-width="7"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <circle cx="770" cy="242" r="8" fill="#76FFFF"/>
+  <circle cx="796" cy="242" r="8" fill="#42DCE1" fill-opacity="0.72"/>
+</svg>

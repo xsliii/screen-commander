@@ -38,6 +38,7 @@ targets:
     sources:
       - path: ScreenCommander/App
       - path: ScreenCommander/UI
+      - path: ScreenCommander/Resources
     dependencies:
       - target: ScreenCommanderCore
       - package: KeyboardShortcuts
@@ -48,6 +49,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_LSUIElement: NO
         INFOPLIST_KEY_CFBundleDisplayName: Screen Commander
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         ENABLE_APP_SANDBOX: NO
         MARKETING_VERSION: "0.1.0"
