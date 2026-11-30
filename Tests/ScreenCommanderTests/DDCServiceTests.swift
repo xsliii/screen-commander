@@ -227,3 +227,33 @@ private final class ScanCounter: @unchecked Sendable {
     private var count = 0
     func next() -> Int { lock.withLock { defer { count += 1 }; return count } }
 }
+
+final class SystemDDCTransportTests: XCTestCase {
+    func testRoutesByBackend() throws {
+        let av = FakeTransport()
+        let fb = FakeTransport()
+        let system = SystemDDCTransport(avService: av, framebuffer: fb)
+        var intel = entry
+        intel.backend = .framebufferI2C
+
+        try system.write([0x01], entry: entry)
+        try system.write([0x02], entry: intel)
+
+        XCTAssertEqual(av.writeLog, [[0x01]])
+        XCTAssertEqual(fb.writeLog, [[0x02]])
+        XCTAssertEqual(entry.backend, .avService)
+    }
+
+    func testResetReachesBothBackends() {
+        let av = FakeTransport()
+        let fb = FakeTransport()
+        SystemDDCTransport(avService: av, framebuffer: fb).reset()
+        XCTAssertEqual(av.resets, 1)
+        XCTAssertEqual(fb.resets, 1)
+    }
+
+    func testFramebufferAddresses() {
+        XCTAssertEqual(FramebufferI2CBridge.writeAddress, 0x6E)
+        XCTAssertEqual(FramebufferI2CBridge.readAddress, 0x6F)
+    }
+}

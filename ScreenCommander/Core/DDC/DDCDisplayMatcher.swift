@@ -2,9 +2,17 @@ import CoreGraphics
 import Foundation
 import IOKit
 
-/// An external DCPAVServiceProxy plus the framebuffer it belongs to.
+/// How a DDC entry is reached.
+public enum DDCBackend: String, Sendable, Hashable {
+    /// Apple Silicon: private `IOAVService` on a `DCPAVServiceProxy`.
+    case avService
+    /// Intel: public IOKit I2C interface of an `IOFramebuffer`.
+    case framebufferI2C
+}
+
+/// An external DDC endpoint (Apple Silicon proxy or Intel framebuffer) plus the framebuffer it belongs to.
 public struct DDCServiceEntry: Sendable, Hashable {
-    /// Registry entry ID of the `DCPAVServiceProxy`.
+    /// Registry entry ID of the `DCPAVServiceProxy` (Apple Silicon) or the `IOFramebuffer` (Intel).
     public let proxyEntryID: UInt64
     /// e.g. "dispext2"
     public let framebufferName: String
@@ -19,6 +27,7 @@ public struct DDCServiceEntry: Sendable, Hashable {
     /// Matched CGDisplay, nil if no online display scored > 0.
     public internal(set) var displayID: CGDirectDisplayID?
     public internal(set) var matchScore: Int
+    public internal(set) var backend: DDCBackend = .avService
 
     public var displayName: String { productName ?? framebufferName }
 }
@@ -56,6 +65,7 @@ public enum DDCDisplayMatcher {
         var productID: UInt32?
         var serialNumber: UInt32?
         var alphanumericSerial: String?
+        var backend: DDCBackend = .avService
     }
 
     /// Display facts used for scoring (from CoreDisplay or public CG calls).
@@ -70,7 +80,7 @@ public enum DDCDisplayMatcher {
 
     /// Scans the registry. `displays` defaults to all online CG displays.
     public static func scan(displays: [CGDirectDisplayID]? = nil, hints: [DDCDisplayHint] = []) -> [DDCServiceEntry] {
-        let pairs = registryPairs()
+        let pairs = registryPairs() + framebufferI2CPairs()
         let ids = displays ?? onlineDisplays()
         var facts = ids.map(displayFacts(for:))
         for hint in hints where !ids.contains(hint.id) {
@@ -165,7 +175,7 @@ public enum DDCDisplayMatcher {
                 proxyEntryID: id, framebufferName: fb.name, framebufferPath: fb.path,
                 edidUUID: fb.edidUUID, productName: fb.productName, vendorID: fb.vendorID,
                 productID: fb.productID, serialNumber: fb.serialNumber,
-                alphanumericSerial: fb.alphanumericSerial, displayID: nil, matchScore: 0
+                alphanumericSerial: fb.alphanumericSerial, displayID: nil, matchScore: 0, backend: fb.backend
             )
         }
         var candidates: [(entry: Int, display: CGDirectDisplayID, score: Int)] = []
@@ -226,7 +236,7 @@ public enum DDCDisplayMatcher {
 
     // MARK: IOKit helpers
 
-    private static func property(_ entry: io_registry_entry_t, _ key: String) -> Any? {
+    static func property(_ entry: io_registry_entry_t, _ key: String) -> Any? {
         IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
     }
 
@@ -237,7 +247,7 @@ public enum DDCDisplayMatcher {
         return ioString { IORegistryEntryGetName(parent, $0) }
     }
 
-    private static func ioString(_ body: (UnsafeMutablePointer<CChar>) -> kern_return_t, capacity: Int = 128) -> String? {
+    static func ioString(_ body: (UnsafeMutablePointer<CChar>) -> kern_return_t, capacity: Int = 128) -> String? {
         var buffer = [CChar](repeating: 0, count: capacity)
         return buffer.withUnsafeMutableBufferPointer { ptr in
             body(ptr.baseAddress!) == KERN_SUCCESS ? String(cString: ptr.baseAddress!) : nil

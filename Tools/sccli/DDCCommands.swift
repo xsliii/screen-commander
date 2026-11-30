@@ -8,7 +8,7 @@ usage:
   sccli ddc get <display> <vcp-hex> [--repeat N] [--spec-checksum]
   sccli ddc set <display> <vcp-hex> <value> [--confirm]
   sccli watch <display> [--interval seconds]
-<display>: CGDirectDisplayID, dispextN, EDID UUID prefix or product name substring (e.g. ZOWIE)
+<display>: CGDirectDisplayID, dispextN / framebuffer name, EDID UUID prefix or product name substring (e.g. ZOWIE)
 """
 
 func runDDC(_ args: [String]) -> Int32 {
@@ -58,13 +58,13 @@ func runWatch(_ args: [String]) -> Int32 {
 private func ddcList() -> Int32 {
     let entries = DDCDisplayMatcher.scan()
     if entries.isEmpty {
-        print("no external DCPAVServiceProxy found")
+        print("no external DDC service found")
         return 1
     }
     for e in entries {
         print(ddcLabel(e))
         print("  framebuffer: \(e.framebufferPath)")
-        print("  proxy entry: " + String(format: "0x%llx", e.proxyEntryID))
+        print("  proxy entry: " + String(format: "0x%llx", e.proxyEntryID) + " (\(e.backend.rawValue))")
         print("  edid uuid:   \(e.edidUUID ?? "-")")
         let vendor = e.vendorID.map { String(format: "0x%04X", $0) } ?? "-"
         let product = e.productID.map { String(format: "0x%04X", $0) } ?? "-"

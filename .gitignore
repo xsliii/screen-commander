@@ -5,3 +5,4 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 Configs/Signing.local.xcconfig
+dist/

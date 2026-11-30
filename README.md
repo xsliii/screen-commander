@@ -1,6 +1,6 @@
 # Screen Commander
 
-Menüleisten-App (macOS 14+, Apple Silicon) zum Trennen und Verbinden externer Displays in macOS
+Menüleisten-App (macOS 14+, Apple Silicon und Intel) zum Trennen und Verbinden externer Displays in macOS
 und zur DDC/CI-Steuerung (Eingang, Helligkeit, Lautstärke). Hauptzweck: Ein Monitor (ZOWIE XL2750),
 an dem auch ein PC hängt, wird beim Umschalten auf den PC in macOS getrennt, damit keine Fenster
 und keine Maus auf einem unsichtbaren Display landen. Beim Zurückschalten wird er wieder verbunden
@@ -26,6 +26,25 @@ xcodebuild -project ScreenCommander.xcodeproj -scheme sccli -configuration Debug
 xcodebuild -project ScreenCommander.xcodeproj -scheme ScreenCommanderTests -configuration Debug -derivedDataPath build test
 open "build/Build/Products/Debug/Screen Commander.app"
 ```
+
+### Release-Build für Intel / Apple Silicon
+
+```sh
+scripts/build-app.sh intel      # x86_64           -> dist/intel/
+scripts/build-app.sh arm        # arm64            -> dist/arm/
+scripts/build-app.sh universal  # arm64 + x86_64   -> dist/universal/
+```
+
+Im Ausgabeordner liegen `Screen Commander.app`, `sccli` und ein ZIP der App.
+
+DDC läuft je nach Hardware über zwei Wege (`DDCBackend`), ausgewählt pro Display beim Registry-Scan:
+
+| Mac | Schnittstelle | Registry-Eintrag |
+|---|---|---|
+| Apple Silicon | privates `IOAVService` (dlsym) | `DCPAVServiceProxy` |
+| Intel | öffentliches IOKit-I2C (`IOFBCopyI2CInterfaceForBus`, `IOI2CSendRequest`) | `IOFramebuffer` |
+
+`SystemDDCTransport` leitet jeden Zugriff an das passende Backend weiter; `sccli ddc list` zeigt es an.
 
 Ohne weitere Einrichtung wird ad-hoc signiert (`CODE_SIGN_IDENTITY = -`). Für die Fensterwiederherstellung
 siehe [Signatur und Bedienungshilfen](#signatur-und-bedienungshilfen).

@@ -14,9 +14,9 @@ public enum DDCError: Error, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .unavailable: "IOAVService API not available"
+        case .unavailable: "no DDC/I2C API available"
         case .noService(let id): "no external DDC service for display \(id)"
-        case .serviceCreationFailed(let id): String(format: "IOAVServiceCreateWithService failed for entry 0x%llx", id)
+        case .serviceCreationFailed(let id): String(format: "could not open DDC service for entry 0x%llx", id)
         case .writeFailed(let r): String(format: "I2C write failed (0x%08X)", r)
         case .readFailed(let r): String(format: "I2C read failed (0x%08X)", r)
         case .invalidReply(let e): "invalid reply: \(e)"
@@ -139,7 +139,7 @@ public final class DDCService: DDCControlling, @unchecked Sendable {
 
     public init(
         options: Options = Options(),
-        transport: DDCTransport = IOAVTransport(),
+        transport: DDCTransport = SystemDDCTransport(),
         scanner: @escaping Scanner = { DDCDisplayMatcher.scan(hints: $0) }
     ) {
         self.options = options
@@ -213,7 +213,7 @@ public final class DDCService: DDCControlling, @unchecked Sendable {
         try withRecovery(displayID) { try self.write(vcp: vcp, value: value, entry: $0) }
     }
 
-    /// macOS rebuilds a monitor's DCPAVServiceProxy (new registry ID) after a power cycle or link retrain;
+    /// Apple Silicon: macOS rebuilds a monitor's DCPAVServiceProxy (new registry ID) after a power cycle or link retrain;
     /// the cached entry then fails with I2C errors forever. On such a failure rescan and retry once.
     private func withRecovery<T>(_ displayID: CGDirectDisplayID, _ body: (DDCServiceEntry) throws -> T) throws -> T {
         guard let entry = entry(for: displayID) else { throw DDCError.noService(displayID) }
